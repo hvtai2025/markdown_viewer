@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown Viewer</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            background: #f3f4f6;
+            color: #111827;
+        }
+        #sidebar {
+            width: 340px;
+            flex-shrink: 0;
+            border-right: 1px solid #d1d5db;
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+            transition: width 0.2s ease, border-right-color 0.2s ease;
+        }
+        body.menu-hidden #sidebar {
+            width: 0;
+            border-right-color: transparent;
+            overflow: hidden;
+            box-shadow: none;
+        }
+        #viewer-pane {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            flex: 1;
+        }
+        .toolbar {
+            display: flex;
+            gap: 8px;
+            padding: 12px;
+            border-bottom: 1px solid #d1d5db;
+            background: #ffffff;
+        }
+        .btn {
+            border: 0;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-weight: 600;
+            cursor: pointer;
+            color: #ffffff;
+        }
+        .btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+        .btn-toggle { background: #4b5563; }
+        .btn-viewer { background: #2563eb; }
+        .btn-menu { background: #4b5563; }
+        .btn-load { background: #0d9488; }
+        .btn-icon {
+            width: 40px;
+            min-width: 40px;
+            height: 40px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            line-height: 1;
+        }
+        #menu-title {
+            margin: 0;
+            padding: 12px 14px 0;
+            font-size: 16px;
+            font-weight: 700;
+            color: #111827;
+        }
+        #menu-subtitle {
+            margin: 0;
+            padding: 4px 14px 12px;
+            font-size: 12px;
+            color: #6b7280;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        #menu-actions {
+            padding: 10px 12px;
+            border-bottom: 1px solid #e5e7eb;
+            background: #f8fafc;
+        }
+        #source-folder-input {
+            width: 100%;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 13px;
+            color: #111827;
+            margin-bottom: 8px;
+            background: #ffffff;
+        }
+        #load-folder-btn {
+            width: 100%;
+            color: #ffffff;
+        }
+        #folder-links {
+            padding: 8px 12px;
+            border-bottom: 1px solid #e5e7eb;
+            background: #ffffff;
+            max-height: 140px;
+            overflow: auto;
+        }
+        .folder-link-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            width: 100%;
+            border: 1px solid #e5e7eb;
+            background: #f9fafb;
+            color: #1f2937;
+            border-radius: 8px;
+            padding: 6px;
+            margin-bottom: 6px;
+            font-size: 12px;
+        }
+        .folder-browse-btn {
+            flex: 1;
+            text-align: left;
+            border: 0;
+            background: transparent;
+            color: inherit;
+            cursor: pointer;
+            word-break: break-all;
+            padding: 2px 4px;
+            font-size: 12px;
+        }
+        .folder-remove-btn {
+            border: 0;
+            border-radius: 6px;
+            width: 24px;
+            height: 24px;
+            cursor: pointer;
+            background: #fee2e2;
+            color: #b91c1c;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .folder-link-item.active {
+            border-color: #2563eb;
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+        .folder-link-item:hover {
+            border-color: #93c5fd;
+        }
+        .panel {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .panel h3 {
+            margin: 0;
+            padding: 12px 12px 8px;
+            font-size: 14px;
+            color: #4b5563;
+        }
+        .list {
+            padding: 0 10px 12px;
+            overflow: auto;
+        }
+        .file-item {
+            padding: 11px 12px;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            margin-bottom: 8px;
+            background: #ffffff;
+            cursor: pointer;
+            word-break: break-word;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .file-item:hover {
+            border-color: #60a5fa;
+            background: #f8fbff;
+        }
+        .file-item.selected {
+            border-color: #2563eb;
+            background: #eff6ff;
+        }
+        #status {
+            padding: 8px 12px;
+            font-size: 13px;
+            color: #374151;
+            border-top: 1px solid #e5e7eb;
+            background: #f9fafb;
+        }
+        #error-box {
+            margin: 10px 12px;
+            padding: 10px;
+            border: 1px solid #fecaca;
+            background: #fef2f2;
+            color: #991b1b;
+            border-radius: 8px;
+            font-size: 12px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        #error-box.hidden {
+            display: none;
+        }
+        #viewer-frame {
+            flex: 1;
+            width: 100%;
+            border: 0;
+            background: #ffffff;
+        }
+        #empty-state {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #6b7280;
+            font-size: 15px;
+            background: #ffffff;
+            border-top: 1px solid #e5e7eb;
+        }
+        #empty-state.hidden { display: none; }
+    </style>
+</head>
+<body>
+<aside id="sidebar">
+    <h2 id="menu-title">Markdown Viewer</h2>
+    <p id="menu-subtitle">Link a folder path, then click a markdown file to preview</p>
+    <div id="menu-actions">
+        <input id="source-folder-input" type="text" placeholder="/absolute/path/to/folder">
+        <button class="btn btn-load" id="load-folder-btn">Link Folder</button>
+    </div>
+    <div id="folder-links"></div>
+    <section class="panel">
+        <h3>Markdown Files (.md)</h3>
+        <div class="list" id="md-list"></div>
+    </section>
+    <div id="error-box" class="hidden"></div>
+    <div id="status">Ready</div>
+</aside>
+
+<main id="viewer-pane">
+    <div class="toolbar">
+        <button class="btn btn-menu btn-icon" id="toggle-menu-btn" title="Hide Menu" aria-label="Hide Menu">☰</button>
+        <button class="btn btn-viewer btn-icon" id="maximize-btn" title="Maximize Viewer" aria-label="Maximize Viewer">⛶</button>
+    </div>
+    <div id="empty-state">Select a markdown file to auto-convert and preview.</div>
+    <iframe id="viewer-frame"></iframe>
+</main>
+
+<script>
+    let selectedMd = null;
+    let isMenuHidden = false;
+
+    const mdListEl = document.getElementById('md-list');
+    const loadFolderBtnEl = document.getElementById('load-folder-btn');
+    const sourceFolderInputEl = document.getElementById('source-folder-input');
+    const folderLinksEl = document.getElementById('folder-links');
+    const frameEl = document.getElementById('viewer-frame');
+    const emptyStateEl = document.getElementById('empty-state');
+    const errorBoxEl = document.getElementById('error-box');
+    const statusEl = document.getElementById('status');
+    let activeSourceFolder = '';
+
+    function setStatus(message) {
+        statusEl.textContent = message;
+    }
+
+    function showError(message, details = '') {
+        const fullMessage = details ? `${message}\n${details}` : message;
+        errorBoxEl.textContent = fullMessage;
+        errorBoxEl.classList.remove('hidden');
+        console.error('[Markdown Viewer]', fullMessage);
+    }
+
+    function clearError() {
+        errorBoxEl.textContent = '';
+        errorBoxEl.classList.add('hidden');
+    }
+
+    async function extractErrorDetails(res, fallbackMessage) {
+        const bodyText = await res.text();
+
+        if (!bodyText) {
+            return fallbackMessage;
+        }
+
+        try {
+            const parsed = JSON.parse(bodyText);
+            if (typeof parsed.error === 'string' && parsed.error.trim()) {
+                return parsed.error;
+            }
+            if (typeof parsed.message === 'string' && parsed.message.trim()) {
+                return parsed.message;
+            }
+            return bodyText;
+        } catch {
+            return bodyText;
+        }
+    }
+
+    function clearSelectionStyles() {
+        document.querySelectorAll('.file-item').forEach(i => i.classList.remove('selected'));
+    }
+
+    function setPreview(url) {
+        if (!url) {
+            frameEl.src = '';
+            frameEl.style.display = 'none';
+            emptyStateEl.classList.remove('hidden');
+            return;
+        }
+
+        frameEl.src = url;
+        frameEl.style.display = 'block';
+        emptyStateEl.classList.add('hidden');
+    }
+
+    function renderFolderLinks(folders, activeFolder) {
+        folderLinksEl.innerHTML = '';
+
+        folders.forEach(folderPath => {
+            const item = document.createElement('div');
+            item.className = `folder-link-item${folderPath === activeFolder ? ' active' : ''}`;
+
+            const browseBtn = document.createElement('button');
+            browseBtn.type = 'button';
+            browseBtn.className = 'folder-browse-btn';
+            browseBtn.textContent = folderPath;
+            browseBtn.title = `Browse ${folderPath}`;
+            browseBtn.addEventListener('click', () => selectLinkedFolder(folderPath));
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'folder-remove-btn';
+            removeBtn.title = `Delete linked folder ${folderPath}`;
+            removeBtn.setAttribute('aria-label', `Delete linked folder ${folderPath}`);
+            removeBtn.textContent = '×';
+            removeBtn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                deleteLinkedFolder(folderPath);
+            });
+
+            item.appendChild(browseBtn);
+            item.appendChild(removeBtn);
+            folderLinksEl.appendChild(item);
+        });
+    }
+
+    async function loadLinkedFolders() {
+        const res = await fetch('/api/folders');
+        if (!res.ok) {
+            setStatus('Failed to load linked folders.');
+            const details = await extractErrorDetails(res, 'Unknown folders API error');
+            showError('Failed to load linked folders.', details);
+            return;
+        }
+
+        clearError();
+
+        const data = await res.json();
+        activeSourceFolder = data.activeFolder || activeSourceFolder;
+        renderFolderLinks(data.folders || [], activeSourceFolder);
+    }
+
+    function renderMdList(files) {
+        mdListEl.innerHTML = '';
+
+        files.forEach(file => {
+            const item = document.createElement('div');
+            item.className = 'file-item';
+            item.textContent = file;
+            item.addEventListener('click', () => selectMd(file, item));
+            mdListEl.appendChild(item);
+        });
+    }
+
+    async function loadFiles() {
+        const res = await fetch('/api/files');
+        if (!res.ok) {
+            setStatus('Failed to load files.');
+            const details = await extractErrorDetails(res, 'Unknown files API error');
+            showError('Failed to load files.', details);
+            return;
+        }
+
+        clearError();
+
+        const data = await res.json();
+
+        if (!data.mdFiles.includes(selectedMd)) {
+            selectedMd = null;
+            setPreview('');
+        }
+
+        renderMdList(data.mdFiles);
+
+        if (!sourceFolderInputEl.value && data.sourceDir) {
+            sourceFolderInputEl.value = data.sourceDir;
+        }
+
+        activeSourceFolder = data.sourceDir || activeSourceFolder;
+        await loadLinkedFolders();
+
+        setStatus(`Loaded ${data.mdFiles.length} markdown file(s) from ${data.sourceDir || 'input folder'}.`);
+    }
+
+    async function selectLinkedFolder(folderPath) {
+        const res = await fetch('/api/source-folder/select', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folderPath }),
+        });
+
+        if (!res.ok) {
+            setStatus('Failed to browse folder.');
+            const details = await extractErrorDetails(res, 'Failed to browse folder');
+            showError('Failed to browse folder.', details);
+            return;
+        }
+
+        clearError();
+
+        activeSourceFolder = folderPath;
+        sourceFolderInputEl.value = folderPath;
+        selectedMd = null;
+        clearSelectionStyles();
+        setPreview('');
+        await loadFiles();
+    }
+
+    async function deleteLinkedFolder(folderPath) {
+        const confirmed = confirm(`Delete linked folder?\n${folderPath}`);
+        if (!confirmed) return;
+
+        const res = await fetch('/api/source-folder', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folderPath }),
+        });
+
+        if (!res.ok) {
+            setStatus('Failed to delete linked folder.');
+            const details = await extractErrorDetails(res, 'Failed to delete linked folder');
+            showError('Failed to delete linked folder.', details);
+            return;
+        }
+
+        clearError();
+
+        const result = await res.json();
+        activeSourceFolder = result.activeFolder || '';
+        sourceFolderInputEl.value = activeSourceFolder;
+        selectedMd = null;
+        clearSelectionStyles();
+        setPreview('');
+        setStatus(`Deleted linked folder. Active folder: ${activeSourceFolder}`);
+        await loadFiles();
+    }
+
+    async function convertAndPreview(mdFile) {
+        setStatus(`Preparing ${mdFile}...`);
+        const res = await fetch(`/api/convert/${encodeURIComponent(mdFile)}`, { method: 'POST' });
+
+        if (!res.ok) {
+            setStatus('Conversion failed.');
+            const details = await extractErrorDetails(res, 'Conversion failed');
+            showError('Conversion failed.', details);
+            return;
+        }
+
+        clearError();
+
+        const result = await res.json();
+        if (!result.html) {
+            setStatus('No output was returned by server.');
+            return;
+        }
+
+        setPreview(`/output/${encodeURIComponent(result.html)}`);
+        setStatus(result.cached
+            ? `Opened cached HTML: ${result.html}`
+            : `Converted and opened: ${result.html}`);
+    }
+
+    async function selectMd(file, el) {
+        clearSelectionStyles();
+        selectedMd = file;
+        el.classList.add('selected');
+        await convertAndPreview(file);
+    }
+
+    loadFolderBtnEl.onclick = async () => {
+        const folderPath = sourceFolderInputEl.value.trim();
+        if (!folderPath) {
+            setStatus('Please enter a folder path.');
+            return;
+        }
+
+        try {
+            loadFolderBtnEl.disabled = true;
+            setStatus(`Linking folder: ${folderPath}`);
+
+            const res = await fetch('/api/source-folder', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ folderPath }),
+            });
+
+            if (!res.ok) {
+                setStatus('Link folder failed.');
+                const details = await extractErrorDetails(res, 'Link folder failed');
+                showError('Link folder failed.', details);
+                return;
+            }
+
+            clearError();
+
+            const result = await res.json();
+            setStatus(`Linked ${result.sourceDir} (${result.mdFilesCount} markdown file(s)).`);
+            activeSourceFolder = result.sourceDir;
+            selectedMd = null;
+            clearSelectionStyles();
+            setPreview('');
+            await loadFiles();
+        } finally {
+            loadFolderBtnEl.disabled = false;
+        }
+    };
+
+    document.getElementById('toggle-menu-btn').onclick = () => {
+        isMenuHidden = !isMenuHidden;
+        const btn = document.getElementById('toggle-menu-btn');
+
+        document.body.classList.toggle('menu-hidden', isMenuHidden);
+        btn.textContent = isMenuHidden ? '☷' : '☰';
+        btn.title = isMenuHidden ? 'Show Menu' : 'Hide Menu';
+        btn.setAttribute('aria-label', isMenuHidden ? 'Show Menu' : 'Hide Menu');
+    };
+
+    document.getElementById('maximize-btn').onclick = async () => {
+        const viewer = document.getElementById('viewer-pane');
+
+        if (!document.fullscreenElement) {
+            await viewer.requestFullscreen().catch(() => {
+                alert('Fullscreen is not available in this browser.');
+            });
+            return;
+        }
+
+        await document.exitFullscreen().catch(() => {
+            alert('Unable to exit fullscreen.');
+        });
+    };
+
+    setPreview('');
+    loadFiles();
+</script>
+</body>
+</html>
