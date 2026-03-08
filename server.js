@@ -45,9 +45,9 @@ function normalizeIndent(source) {
 }
 
 function renderMermaidBlocks(mdContent) {
-    return mdContent.replace(/^[ \t]*```mermaid[^\r\n]*\r?\n([\s\S]*?)^[ \t]*```\s*$/gm, (_, code) => {
+    return mdContent.replace(/^[ \t]*```\s*mermaid[^\r\n]*\r?\n([\s\S]*?)^[ \t]*```\s*$/gim, (_, code) => {
         const normalized = normalizeIndent(code);
-        return `<div class="mermaid">\n${escapeHtml(normalized)}\n</div>`;
+        return `<div class="mermaid">\n${escapeHtml(normalized)}\n</div>\n`;
     });
 }
 
